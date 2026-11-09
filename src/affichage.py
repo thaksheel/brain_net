@@ -1,6 +1,6 @@
 import re
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence
+from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
@@ -226,6 +226,59 @@ class Affichage:
             for row, adjusted in zip(block, holm([r["p_value"] for r in block])):
                 row["p_holm"] = adjusted
             rows += block
+        return pd.DataFrame(rows)
+
+    def contrast_table(
+        self,
+        runs,
+        contrasts: Sequence[Tuple[str, str, str]],
+        metrics: Sequence[str] = ("roc_auc",),
+        split: str = "test",
+        monitor: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """Paired variant - baseline differences for (label, baseline, variant) pairs.
+
+        Holm-corrected per dataset and metric.
+        """
+        df = self.runs_df(runs, monitor)
+        rows = []
+        for dataset, d in df.groupby("dataset", sort=False):
+            for metric in metrics:
+                table = d.pivot_table(
+                    index="run", columns="method", values=f"{metric}_{split}"
+                )
+                sign = -1 if metric in LOWER_IS_BETTER else 1
+                block = []
+                for label, base, variant in contrasts:
+                    if base not in table or variant not in table:
+                        continue
+                    pair = table[[base, variant]].dropna()
+                    diff = pair[variant] - pair[base]
+                    p = np.nan
+                    if len(pair) > 1 and np.any(diff != 0):
+                        try:
+                            p = float(wilcoxon(diff).pvalue)
+                        except ValueError:
+                            pass
+                    block.append(
+                        {
+                            "dataset": dataset,
+                            "metric": metric,
+                            "contrast": label,
+                            "baseline": base,
+                            "variant": variant,
+                            "pairs": len(pair),
+                            "baseline_mean": pair[base].mean(),
+                            "variant_mean": pair[variant].mean(),
+                            "mean_diff": diff.mean(),
+                            "diff_std": diff.std(),
+                            "variant_wins": float(np.mean(sign * diff > 0)),
+                            "p_value": p,
+                        }
+                    )
+                for row, adjusted in zip(block, holm([r["p_value"] for r in block])):
+                    row["p_holm"] = adjusted
+                rows += block
         return pd.DataFrame(rows)
 
     def params_df(self, runs) -> pd.DataFrame:

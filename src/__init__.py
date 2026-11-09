@@ -25,6 +25,7 @@ from .graph_trainer import GRAPH_METHODS, NG_MODELS, GraphTrainer
 from .node_trainer import NODE_METHODS, NodeData, NodeTrainer
 from .evaluation import Evaluation, SearchResult
 from .affichage import Affichage
+from .ablation import AblationGNN, ABLATIONS, CONTRASTS, ablation_table
 
 __all__ = [
     "ResidualGNNs",

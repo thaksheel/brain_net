@@ -1,5 +1,4 @@
 from typing import List, Literal, Optional, Tuple
-
 import numpy as np
 import torch
 import torch.nn.functional as F
@@ -19,7 +18,14 @@ from torch_geometric.nn import (
 )
 from tqdm import tqdm
 
-from .base_trainer import TENSOR_METHODS, BaseTrainer, node_scores, set_seed
+from .ablation import ABLATIONS, AblationGNN
+from .base_trainer import (
+    TENSOR_METHODS,
+    BaseTrainer,
+    apply_params,
+    node_scores,
+    set_seed,
+)
 from .config import TTV
 from .gnn import GIN
 from .residual_gnn import ResidualGNNs
@@ -47,7 +53,7 @@ NG_MODELS = {
     "APPNP": APPNP,
     "MLP": MLP,
 }
-GRAPH_METHODS = TENSOR_METHODS + ("GIN",) + tuple(NG_MODELS)
+GRAPH_METHODS = TENSOR_METHODS + ("GIN",) + tuple(NG_MODELS) + tuple(ABLATIONS)
 
 
 class GraphTrainer(BaseTrainer):
@@ -70,6 +76,8 @@ class GraphTrainer(BaseTrainer):
 
     @staticmethod
     def kind(method: str) -> Literal["pyg", "hyper", "spectral"]:
+        if method in ABLATIONS:
+            return "hyper" if ABLATIONS[method]["conv"] == "tmphn" else "pyg"
         if method == "T-MPHN":
             return "hyper"
         if method in ("T-Spectral", "T-Spatial"):
@@ -79,7 +87,6 @@ class GraphTrainer(BaseTrainer):
         raise ValueError(f"unknown method '{method}', choose from {GRAPH_METHODS}")
 
     def hyperedges(self, data) -> Tuple[np.ndarray, List[np.ndarray], np.ndarray]:
-        cfg = self.params.tmphn_config
         x = data.x.detach().cpu().numpy()
         ei = data.edge_index.detach().cpu().numpy()
         n = x.shape[0]
@@ -89,35 +96,34 @@ class GraphTrainer(BaseTrainer):
                 f"(x shape {x.shape}); x and edge_index come from different "
                 "preprocessing (stale dataset cache?)"
             )
-        needs_scores = cfg.hyperedges == "knn" or cfg.strategy != "random"
-        sim = node_scores(x, getattr(cfg, "scores", "auto")) if needs_scores else None
-        if cfg.hyperedges == "edges":
+        needs_scores = self.params.tmphn_config.hyperedges == "knn" or self.params.tmphn_config.strategy != "random"
+        sim = node_scores(x, getattr(self.params.tmphn_config, "scores", "auto")) if needs_scores else None
+        if self.params.tmphn_config.hyperedges == "edges":
             pairs = np.sort(ei.T, axis=1)
             edges = list(np.unique(pairs[pairs[:, 0] != pairs[:, 1]], axis=0))
-        elif cfg.hyperedges == "neighborhood":
+        elif self.params.tmphn_config.hyperedges == "neighborhood":
             A = np.zeros((n, n), dtype=bool)
             A[ei[0], ei[1]] = True
             A[ei[1], ei[0]] = True
             edges = hyperedges_from_adjacency(A)
-        elif cfg.hyperedges == "knn":
-            edges = knn_hyperedges(sim, getattr(cfg, "knn_k", 4))
+        elif self.params.tmphn_config.hyperedges == "knn":
+            edges = knn_hyperedges(sim, getattr(self.params.tmphn_config, "knn_k", 4))
         else:
-            raise ValueError(f"unknown hyperedges mode '{cfg.hyperedges}'")
+            raise ValueError(f"unknown hyperedges mode '{self.params.tmphn_config.hyperedges}'")
         return x, edges, sim
 
     def structure_key(self, kind: str) -> tuple:
-        cfg = self.params.tmphn_config
-        keep = getattr(cfg, "keep_on_device", False)
+        keep = getattr(self.params.tmphn_config, "keep_on_device", False)
         return (
             kind,
             tuple(self.mlst()) if kind == "hyper" else None,
-            cfg.hyperedges,
-            cfg.strategy,
-            getattr(cfg, "knn_k", 4),
-            getattr(cfg, "scores", "auto"),
-            getattr(cfg, "temperature", 1.0),
+            self.params.tmphn_config.hyperedges,
+            self.params.tmphn_config.strategy,
+            getattr(self.params.tmphn_config, "knn_k", 4),
+            getattr(self.params.tmphn_config, "scores", "auto"),
+            getattr(self.params.tmphn_config, "temperature", 1.0),
             self.params.self_loop,
-            self.params.seed if cfg.strategy != "topk" else None,
+            self.params.seed if self.params.tmphn_config.strategy != "topk" else None,
             str(self.device) if keep else "cpu",
         )
 
@@ -126,7 +132,6 @@ class GraphTrainer(BaseTrainer):
         key = (id(dataset),) + self.structure_key(kind)
         if key in self._cache and self._cache[key][0] is dataset:
             return self._cache[key][1]
-        cfg = self.params.tmphn_config
         build = build_hypergraph if kind == "hyper" else build_spectral_graph
         extra = (self.mlst(),) if kind == "hyper" else ()
         graphs = []
@@ -144,9 +149,9 @@ class GraphTrainer(BaseTrainer):
                 *extra,
                 y=int(data.y.view(-1)[0]),
                 self_loops=self.params.self_loop,
-                strategy=cfg.strategy,
+                strategy=self.params.tmphn_config.strategy,
                 scores=sim,
-                temperature=getattr(cfg, "temperature", 1.0),
+                temperature=getattr(self.params.tmphn_config, "temperature", 1.0),
                 seed=self.params.seed + i,
             )
             graphs.append(graph.to(self.device) if key[-1] != "cpu" else graph)
@@ -174,6 +179,8 @@ class GraphTrainer(BaseTrainer):
             Loader = HyperGraphLoader if kind == "hyper" else SpectralGraphLoader
 
             def make(idx, shuffle):
+                if shuffle and len(idx) % bs == 1:
+                    idx = idx[:-1]
                 return Loader([graphs[i] for i in idx], bs, shuffle=shuffle, seed=seed)
 
         self.check_memory(method, num_nodes, bs)
@@ -185,18 +192,38 @@ class GraphTrainer(BaseTrainer):
         return loaders, num_nodes
 
     def build_model(self, method: str, max_nodes: int) -> torch.nn.Module:
-        p = self.params
-        if method in TENSOR_METHODS:
+        if method in ABLATIONS:
+            spec = ABLATIONS[method]
+            model = AblationGNN(
+                num_features=self.params.num_features,
+                num_nodes=max_nodes,
+                num_classes=self.params.num_classes,
+                conv=spec["conv"],
+                connectome=spec["connectome"],
+                pool=spec["pool"],
+                head=spec["head"],
+                num_layers=self.params.num_layers,
+                hid_dim=self.params.hid_dim,
+                mlp_dim=getattr(self.params.tmphn_config, "mlp_dim", 64),
+                Mlst=self.mlst(),
+                dropout=self.params.dropout,
+                combine=self.params.combine,
+                norm=self.params.tmphn_config.norm,
+                project_input=self.params.tmphn_config.project_input,
+                chunk_size=self.params.tmphn_config.chunk_size,
+                checkpoint=self.params.tmphn_config.checkpoint,
+            )
+        elif method in TENSOR_METHODS:
             model = self.build_tensor_model(method, "graph", max_nodes)
         elif method == "GIN":
             model = GIN(
-                in_f=p.num_features,
-                hid_c=p.hid_dim,
-                out_f=p.num_classes,
-                dropout=p.dropout,
+                in_f=self.params.num_features,
+                hid_c=self.params.hid_dim,
+                out_f=self.params.num_classes,
+                dropout=self.params.dropout,
             )
         else:
-            model = ResidualGNNs(args=p, model_name=method, GNN=NG_MODELS[method])
+            model = ResidualGNNs(self.params, model_name=method, GNN=NG_MODELS[method])
         return model.to(self.device)
 
     def train_epoch(self, model, forward, loader, optimizer, weight=None):
@@ -236,23 +263,33 @@ class GraphTrainer(BaseTrainer):
     ) -> RunResult:
         """Train one method on one split and score every epoch."""
         method = method or self.params.method
-        labels = self.labels(dataset)
-        self.params.num_features = int(dataset[0].x.shape[1])
-        split = split or self.split(labels)
-        loaders, num_nodes = self.loaders(dataset, method, split)
-        set_seed(self.params.seed)
-        model = self.build_model(method, num_nodes)
-        forward = self.forward_fn(model)
-        weight = self.loss_weights(labels[split.train])
+        original = self.params
+        overrides = ABLATIONS.get(method, {}).get("params", {})
+        self.params = apply_params(original, overrides)
+        try:
+            labels = self.labels(dataset)
+            self.params.num_features = int(dataset[0].x.shape[1])
+            split = split or self.split(labels)
+            loaders, num_nodes = self.loaders(dataset, method, split)
+            set_seed(self.params.seed)
+            model = self.build_model(method, num_nodes)
+            forward = self.forward_fn(model)
+            weight = self.loss_weights(labels[split.train])
 
-        def train_step(model, optimizer):
-            return self.train_epoch(model, forward, loaders.train, optimizer, weight)
+            def train_step(model, optimizer):
+                return self.train_epoch(
+                    model, forward, loaders.train, optimizer, weight
+                )
 
-        def evaluate(model, train_out):
-            return TTV(
-                train=train_out,
-                val=self.predict(model, forward, loaders.val),
-                test=self.predict(model, forward, loaders.test),
-            )
+            def evaluate(model, train_out):
+                return TTV(
+                    train=train_out,
+                    val=self.predict(model, forward, loaders.val),
+                    test=self.predict(model, forward, loaders.test),
+                )
 
-        return self.fit(model, method, train_step, evaluate)
+            run = self.fit(model, method, train_step, evaluate)
+        finally:
+            self.params = original
+        run.params["num_params"] = int(sum(w.numel() for w in model.parameters()))
+        return run

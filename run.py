@@ -20,10 +20,10 @@ TUNE = False
 
 affichage = Affichage(outdir="./exports/w44/adhd", show=False)
 grid = GridSearchParams(
-    lr=[1e-5, 5e-4, 1e-4, 1e-3, 5e-3],
-    wd=[5e-4, 5e-3, 1e-3, 1e-2],
-    num_layers=[2, 3],
-    batch_size=[32, 64],
+    lr=[1e-4, 5e-4, 1e-3, 5e-3],
+    wd=[5e-4, 1e-3, 5e-3, 1e-2],
+    num_layers=[2],
+    batch_size=[32],
     dropout=[0.5, 0.65, 0.75],
     hid_dim=[64, 128],
 )
@@ -78,8 +78,8 @@ for k, a in enumerate(atlas):
                 method,
                 grid,
                 seeds=seeds,
-                maxiter=30,
-                search_epochs=50,
+                maxiter=100,
+                search_epochs=100,
                 search_seeds=[42, 43, 44],
             )
         else:

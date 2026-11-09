@@ -120,6 +120,7 @@ class TMPHNConfig:
     checkpoint: bool = False
     keep_on_device: bool = False 
     log_every: int = 10 
+    mlp_dim: int = 64
 
 
 @dataclass

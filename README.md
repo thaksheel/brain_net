@@ -68,7 +68,7 @@ Methods are selected by name:
   - Paired Wilcoxon tests with Holm correction.
   - Learning curves, ROC curves, confusion matrices, runtime and search plots.
 
-## Repository Structure
+## Repository Structure (--need to update)
 
 ```text
 .

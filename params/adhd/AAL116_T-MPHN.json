@@ -1,12 +1,12 @@
 {
-  "dataset": "HCPGender",
+  "dataset": "AAL116",
   "method": "T-MPHN",
   "task": "graph",
-  "monitor": "accuracy",
-  "saved_at": "2026-10-31T15:51:56",
+  "monitor": "roc_auc",
+  "saved_at": "2026-11-08T19:22:31",
   "params": {
     "num_classes": 2,
-    "num_features": 1000,
+    "num_features": 116,
     "method": "T-MPHN",
     "tmphn_config": {
       "pool": "mean",
@@ -18,23 +18,23 @@
       "scores": "auto",
       "chunk_size": 2000000,
       "checkpoint": true,
-      "keep_on_device": false,
+      "keep_on_device": true,
       "log_every": 10
     },
     "task": "graph",
     "hyperG_norm": false,
     "data_type": "new",
     "self_loop": false,
-    "num_layers": 3,
+    "num_layers": 2,
     "hid_dim": 64,
-    "dropout": 0.5,
+    "dropout": 0.75,
     "layernorm": true,
     "batchnorm": true,
     "lr": 0.001,
     "wd": 0.005,
     "train_ratio": 0.7,
     "valid_ratio": 0.1,
-    "epochs": 50,
+    "epochs": 250,
     "num_exps": 2,
     "device": "cuda",
     "seed": 42,
@@ -47,19 +47,19 @@
       3,
       3
     ],
-    "dataset": "HCPGender",
-    "batch_size": 64
+    "dataset": "AAL116",
+    "batch_size": 32
   },
   "search": {
-    "val_accuracy": 0.8333333333333334,
+    "val_roc_auc": 0.7021780303030304,
     "best_params": {
       "lr": 0.001,
       "wd": 0.005,
-      "num_layers": 3,
+      "num_layers": 2,
       "hid_dim": 64,
-      "dropout": 0.5,
-      "batch_size": 64
+      "dropout": 0.75,
+      "batch_size": 32
     },
-    "trials": 5
+    "trials": 96
   }
 }

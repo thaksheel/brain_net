@@ -3,7 +3,7 @@ from pathlib import Path
 from src import Affichage, Evaluation, GraphDataset, Params, Preprocess, TMPHNConfig
 from src.ablation import ABLATIONS, CONTRASTS, ablation_table
 
-STAGE = "screen"
+STAGE = "full"
 folder_name = "./data/adhd/"
 rois = {"Schaefer100": 100, "AAL116": 116, "PP264": 264}
 CONFIRM = ["R0", "R1", "R4", "T0", "T3", "T3-pair"]
@@ -15,8 +15,9 @@ if STAGE == "screen":
 else:
     atlas = ["Schaefer100", "AAL116", "PP264"]
     methods = CONFIRM
+    methods = list(ABLATIONS) + ["GATConv", "T-MPHN"]
     seeds = list(range(42, 42 + 30))
-metrics = ("roc_auc", "balanced_accuracy", "f1", "sensitivity", "specificity")
+metrics = ("accuracy", "roc_auc", "f1", "sensitivity", "specificity")
 
 affichage = Affichage(outdir=f"./exports/w45/ablation/adhd_{STAGE}", show=False)
 all_runs = []
@@ -27,6 +28,7 @@ for a in atlas:
     dataset = GraphDataset(
         root=f"{folder_name}{a}", data_list=data_list, force_reload=False
     )
+
     params = Params(
         method="R0",
         dataset=a,

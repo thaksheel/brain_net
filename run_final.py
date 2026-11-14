@@ -97,7 +97,7 @@ for k, a in enumerate(atlas):
         monitor="roc_auc",
         params_dir="./params/adhd_hybrid",
         class_weight="balanced",
-        patience=50,
+        patience=None,
     )
     for method in methods:
         if method.startswith("H-"):
@@ -213,7 +213,7 @@ for name in names:
         task="graph",
         monitor="accuracy",
         params_dir="./params/hcp_hybrid",
-        patience=50,
+        patience=None,
     )
     for method in methods:
         if method.startswith("H-"):

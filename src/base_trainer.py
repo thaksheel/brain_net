@@ -18,7 +18,17 @@ from .thgnn import TMPHN, TSpatialHGNN, TSpectralHGNN
 
 TENSOR_METHODS = ("T-MPHN", "T-Spectral", "T-Spatial")
 DENSE_METHODS = ("T-Spectral", "T-Spatial")
-EXTRA_CONFIG_KEYS = ("readout", "spatial_combine", "temperature", "mlp_dim")
+EXTRA_CONFIG_KEYS = (
+    "readout",
+    "spatial_combine",
+    "temperature",
+    "mlp_dim",
+    "connectome_dim",
+    "fusion",
+    "branch_dropout",
+    "aux_weight",
+    "node_features",
+)
 
 
 def set_seed(seed: int):

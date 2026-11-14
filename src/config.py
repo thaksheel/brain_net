@@ -109,18 +109,126 @@ def parse():
 
 @dataclass
 class TMPHNConfig:
-    pool: Literal["mean", "max", "sum"] = "mean"
-    norm: str = "rms"  # "l2" = paper Eq. 26, "none" = original code
+    """
+    Configuration of the Tensorized HyperGNN models (T-MPHN, T-Spectral, T-Spatial),
+    their hypergraph construction, and the hybrid connectome model.
+
+    Parameters
+    ----------
+    pool : {"mean", "sum", "max"}, default="mean"
+        Graph readout that turns node embeddings into one subject embedding.
+
+    norm : {"rms", "l2", "none"}, default="rms"
+        Per-node normalization applied before each layer multiplies vectors together.
+        - rms: unit root-mean-square, so products of M-1 entries stay O(1) (recommended)
+        - l2: unit L2 norm (paper Eq. 26); products shrink with the hidden size
+        - none: no normalization (original implementation)
+
+    project_input : bool, default=True
+        Whether to apply a linear projection to the node features before the first
+        layer (x0 = MLP(x) in the paper). False feeds the raw features to layer 0.
+
+    hyperedges : {"neighborhood", "edges", "knn"}, default="neighborhood"
+        How each subject's brain graph is turned into hyperedges.
+        - neighborhood: each ROI together with the ROIs it is connected to
+        - edges: every graph edge {u, v} becomes a 2-node hyperedge
+        - knn: each ROI together with its `knn_k` most similar ROIs
+
+    strategy : {"topk", "random", "weighted"}, default="topk"
+        Down-sampling of hyperedges larger than the layer order M.
+        - topk: keep the M-1 members most strongly connected to the target (|FC|)
+        - random: uniform sampling (seeded, resampled per seed)
+        - weighted: sampling with probability proportional to exp(score / temperature)
+        `topk` is deterministic, so converted hypergraphs are reused across seeds.
+
+    knn_k : int, default=4
+        Number of neighbors per ROI when `hyperedges="knn"`.
+
+    scores : {"auto", "features"}, default="auto"
+        Similarity used to rank ROIs for `knn`, `topk` and `weighted`.
+        - auto: |x| when node features are square FC rows, otherwise |corr(x)|
+        - features: always |x|
+
+    temperature : float, default=1.0
+        Sharpness of `strategy="weighted"` sampling. Lower values approach `topk`.
+
+    checkpoint : bool, default=False
+        Recompute T-MPHN message products during backward instead of storing them.
+        Much lower GPU memory on large graphs (e.g. 1000-ROI HCP), about one extra
+        forward pass of compute.
+
+    chunk_size : int, optional, default=None
+        Number of message terms processed at once in T-MPHN. Caps peak memory;
+        None processes all terms in one pass.
+
+    keep_on_device : bool, default=False
+        Keep the converted hypergraphs on the GPU for the whole run. Faster for small
+        datasets (ADHD); leave False for large ones (HCP).
+
+    log_every : int, default=0
+        Print conversion progress every `log_every` subjects. 0 disables it.
+
+    readout : {"learned", "first", "sum"}, default="learned"
+        Frequency readout of T-Spectral.
+        - learned: learnable filter over all frequencies, initialized to T-Spatial
+        - first: first slice of the t-product (identical to T-Spatial)
+        - sum: sum over slices (original implementation, frequency 0 only)
+
+    spatial_combine : {"sum", "concat", "none"}, default="sum"
+        How T-Spatial combines a node's own vector with its message.
+        - sum: self-loop summation as in the paper (needs `project_input=True`)
+        - concat: concatenation, equivalent to a T-MPHN layer with M=3
+        - none: message only (original layer)
+
+    mlp_dim : int, default=64
+        Width of the 3-layer MLP classification head used by the ablation variants,
+        the hybrid model, and ResidualGNNs (`hidden`).
+
+    connectome_dim : int, default=128
+        Hybrid only. Size of the projection applied to the FC upper triangle before
+        fusion. 0 feeds the raw upper triangle (6,670 values for AAL116, 499,500 for
+        1000-ROI HCP). Required to be > 0 when `fusion="gate"`.
+
+    fusion : {"concat", "gate"}, default="gate"
+        Hybrid only. How the connectome and THGNN branches are combined.
+        - concat: concatenation of both embeddings
+        - gate: learned per-dimension weight g, fused = g * connectome + (1 - g) * graph
+
+    branch_dropout : float, default=0.3
+        Hybrid only. Probability of zeroing a subject's connectome branch during
+        training, so the THGNN branch has to carry the prediction. 0 disables it.
+
+    aux_weight : float, default=0.3
+        Hybrid only. Weight of an auxiliary loss on the THGNN branch alone
+        (training only). 0 disables it.
+
+    node_features : {"fc", "identity"}, default="fc"
+        Hybrid only. Node features given to the THGNN branch.
+        - fc: FC rows (the same information as the connectome branch)
+        - identity: one-hot ROI identity, i.e. a learned embedding per ROI, so the
+            branch relies on the hypergraph structure rather than FC values
+    """
+
+    pool: Literal["mean", "sum", "max"] = "mean"
+    norm: Literal["rms", "l2", "none"] = "rms"
     project_input: bool = True
-    hyperedges: Literal["edges", "neighborhood", "knn"] = "knn"
+    hyperedges: Literal["neighborhood", "edges", "knn"] = "neighborhood"
+    strategy: Literal["topk", "random", "weighted"] = "topk"
     knn_k: int = 4
-    strategy: Literal["random", "topk", "weighted"] = "random"
-    scores: str = "auto"  # ranking for knn/topk/weighted: "auto" = |x| if x is square
-    chunk_size: Optional[int] = None  # see tmphn.layers.tensor_message
+    scores: Literal["auto", "features"] = "auto"
+    temperature: float = 1.0
     checkpoint: bool = False
-    keep_on_device: bool = False 
-    log_every: int = 10 
+    chunk_size: Optional[int] = None
+    keep_on_device: bool = False
+    log_every: int = 0
+    readout: Literal["learned", "first", "sum"] = "learned"
+    spatial_combine: Literal["sum", "concat", "none"] = "sum"
     mlp_dim: int = 64
+    connectome_dim: int = 128
+    fusion: Literal["concat", "gate"] = "gate"
+    branch_dropout: float = 0.3
+    aux_weight: float = 0.3
+    node_features: Literal["fc", "identity"] = "fc"
 
 
 @dataclass

@@ -28,16 +28,16 @@ methods = [
     "R4",
 ]
 seeds = list(range(42, 42 + 30))
-TUNE = False
+TUNE = True
 
 affichage = Affichage(outdir="./exports/w46/adhd", show=False)
 grid = dict(
-    lr=[1e-4, 3e-4, 1e-3, 3e-3],
-    wd=[1e-4, 1e-3, 1e-2],
+    lr=[1e-4, 5e-4, 1e-3, 5e-3],
+    wd=[5e-4, 1e-3, 5e-3],
     num_layers=[1, 2],
     batch_size=[32],
-    dropout=[0.3, 0.5, 0.65],
-    hid_dim=[32, 64, 128, 256],
+    dropout=[0.5, 0.65],
+    hid_dim=[64, 128, 256],
 )
 gnn_grid = {**grid, "tmphn_config.mlp_dim": [32, 64, 128]}
 hybrid_grid = {
@@ -106,6 +106,8 @@ for k, a in enumerate(atlas):
             search = gnn_grid
         else:
             search = grid
+        if "Spectral" in method or "Spatial" in method:
+            search = {**search, "batch_size": [4]}
         if TUNE or not evaluation.has_saved(method):
             evaluation.tune_and_evaluate(
                 dataset,

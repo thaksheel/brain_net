@@ -26,8 +26,15 @@ from .node_trainer import NODE_METHODS, NodeData, NodeTrainer
 from .evaluation import Evaluation, SearchResult
 from .affichage import Affichage
 from .ablation import AblationGNN, ABLATIONS, CONTRASTS, ablation_table
+from .snap import SNAPDataset, snap_graph 
 
 __all__ = [
+    "SNAPDataset",
+    "snap_graph",
+    "AblationGNN",
+    "ABLATIONS",
+    "CONTRASTS",
+    "ablation_table",
     "ResidualGNNs",
     "TMPHNConfig",
     "build_hypergraph",

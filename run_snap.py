@@ -1,4 +1,12 @@
-from src import Affichage, Evaluation, Params, SNAPDataset, TMPHNConfig
+from src import (
+    EMBEDDING_METHODS,
+    Affichage,
+    EmbeddingBaseline,
+    Evaluation,
+    Params,
+    SNAPDataset,
+    TMPHNConfig,
+)
 from src.hybrid import diagnostics_df, final_contrasts
 
 datasets = [
@@ -8,7 +16,7 @@ datasets = [
 ]
 methods = [
     "GATConv",
-    # "R4",
+    "R4",
     "T-MPHN",
     "H-MPHN",
     "T-Spectral",
@@ -20,9 +28,12 @@ dense = ("T-Spectral", "T-Spatial", "H-Spectral", "H-Spatial")
 dense_batch_size = 4
 seeds = list(range(42, 42 + 10))
 max_nodes = 100
-TUNE = True
+TUNE = False
 
+baselines = list(EMBEDDING_METHODS)
 contrasts = [c for c in final_contrasts() if c[1] in methods and c[2] in methods]
+contrasts += [(f"H-MPHN vs {b}", b, "H-MPHN") for b in baselines]
+contrasts += [(f"GATConv vs {b}", b, "GATConv") for b in baselines]
 metrics = ("roc_auc", "accuracy", "balanced_accuracy", "f1")
 grid = dict(
     lr=[1e-4, 5e-4, 1e-3, 5e-3],
@@ -118,12 +129,15 @@ for spec in datasets:
             evaluation.run_stratified_n_iterations(
                 dataset, method, seeds=seeds, params=p
             )
-    affichage.report(
-        evaluation.runs,
-        name=f"snap_{spec['name'].lower()}",
-        searches=evaluation.searches,
+    baseline = EmbeddingBaseline(
+        params, monitor="roc_auc", C=(0.01, 0.1, 1.0, 10.0), class_weight="balanced"
     )
-    all_runs += evaluation.runs
+    baseline.evaluate(dataset, baselines, seeds=seeds)
+    runs = evaluation.runs + baseline.runs
+    affichage.report(
+        runs, name=f"snap_{spec['name'].lower()}", searches=evaluation.searches
+    )
+    all_runs += runs
     all_searches += evaluation.searches
 
 snap_contrasts = affichage.contrast_table(

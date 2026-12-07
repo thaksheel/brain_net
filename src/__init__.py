@@ -26,9 +26,12 @@ from .node_trainer import NODE_METHODS, NodeData, NodeTrainer
 from .evaluation import Evaluation, SearchResult
 from .affichage import Affichage
 from .ablation import AblationGNN, ABLATIONS, CONTRASTS, ablation_table
-from .snap import SNAPDataset, snap_graph 
+from .snap import SNAPDataset, snap_graph
+from .graph_embedding import EMBEDDING_METHODS, EmbeddingBaseline
 
 __all__ = [
+    "EMBEDDING_METHODS",
+    "EmbeddingBaseline",
     "SNAPDataset",
     "snap_graph",
     "AblationGNN",

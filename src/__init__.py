@@ -1,5 +1,5 @@
-from .thgnn import *
 from .utils import *
+
 from .config import (
     Params,
     GridSearchParams,
@@ -10,8 +10,12 @@ from .config import (
     HypergraphBatchLoader,
     TMPHNConfig,
 )
+
+from .thgnn import *
 from .gnn import GIN
 from .residual_gnn import ResidualGNNs
+from .snap import SNAPDataset, snap_graph
+from .adhd200 import ADHD200Dataset
 
 from .scoring import METRICS, EpochResult, RunResult, Scoring, select_best
 from .base_trainer import (
@@ -25,20 +29,13 @@ from .graph_trainer import GRAPH_METHODS, NG_MODELS, GraphTrainer
 from .node_trainer import NODE_METHODS, NodeData, NodeTrainer
 from .evaluation import Evaluation, SearchResult
 from .affichage import Affichage
-from .ablation import AblationGNN, ABLATIONS, CONTRASTS, ablation_table
-from .snap import SNAPDataset, snap_graph
 from .graph_embeddings import EMBEDDING_METHODS, EmbeddingBaseline
 
 __all__ = [
-    "EMBEDDING_METHODS",
-    "EmbeddingBaseline",
-    "SNAPDataset",
-    "snap_graph",
-    "AblationGNN",
-    "ABLATIONS",
-    "CONTRASTS",
-    "ablation_table",
     "ResidualGNNs",
+    "SNAPDataset",
+    "ADHD200Dataset",
+    "snap_graph",
     "TMPHNConfig",
     "build_hypergraph",
     "TMPHN",
@@ -74,4 +71,6 @@ __all__ = [
     "Evaluation",
     "SearchResult",
     "Affichage",
+    "EMBEDDING_METHODS",
+    "EmbeddingBaseline",
 ]

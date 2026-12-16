@@ -40,7 +40,7 @@ dense = ("T-Spectral", "T-Spatial", "H-Spectral", "H-Spatial")
 dense_batch_size = 4
 seeds = list(range(42, 42 + 10))
 max_nodes = 100
-TUNE = True
+TUNE = False
 maxiter, search_epochs, search_seeds = 30, 50, [42]
 
 baselines = list(EMBEDDING_METHODS)

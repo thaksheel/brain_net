@@ -9,11 +9,17 @@ from src import (
 )
 from src.hybrid import diagnostics_df, final_contrasts
 
+OUT = "./exports/W51"
+monitor_metric = "accuracy"
 datasets = [
-    dict(root="./data/snap/twitch_egos/", name="Twitch"),
-    dict(root="./data/snap/github_stargazers/", name="GitHub"),
-    dict(root="./data/snap/reddit_threads/", name="Reddit", max_graphs=20_000),
-    dict(root="./data/snap/deezer_ego_nets/", name="Deezer"),
+    dict(
+        root="./data/snap/reddit_threads/", name="Reddit", max_graphs=20_000
+    ),  # num_graphs=208k
+    dict(root="./data/snap/github_stargazers/", name="GitHub"),  # num_graphs=12k
+    dict(
+        root="./data/snap/twitch_egos/", name="Twitch", max_graphs=20_000
+    ),  # num_graphs=127k
+    dict(root="./data/snap/deezer_ego_nets/", name="Deezer"),  # num_graphs=9.6k
 ]
 methods = [
     "T-MPHN",
@@ -28,12 +34,13 @@ dense_batch_size = 4
 seeds = list(range(42, 42 + 5))
 max_nodes = 100
 TUNE = True
+gs_max_iter = 15
 
 baselines = list(EMBEDDING_METHODS)
 contrasts = [c for c in final_contrasts() if c[1] in methods and c[2] in methods]
 contrasts += [(f"H-MPHN vs {b}", b, "H-MPHN") for b in baselines]
 contrasts += [(f"GATConv vs {b}", b, "GATConv") for b in baselines]
-metrics = ("roc_auc", "accuracy", "balanced_accuracy", "f1")
+metrics = ("accuracy", "roc_auc", "balanced_accuracy", "f1")
 grid = dict(
     lr=[1e-4, 5e-4, 1e-3, 5e-3],
     wd=[5e-4, 1e-3, 5e-3],
@@ -52,7 +59,7 @@ hybrid_grid = {
     "tmphn_config.node_features": ["fc", "identity"],
 }
 
-affichage = Affichage(outdir="./exports/W51", show=False)
+affichage = Affichage(outdir=OUT, show=False)
 all_runs, all_searches = [], []
 for spec in datasets:
     dataset = SNAPDataset(**spec, features="ppr", max_nodes=max_nodes)
@@ -95,8 +102,8 @@ for spec in datasets:
     evaluation = Evaluation(
         params,
         task="graph",
-        monitor="roc_auc",
-        params_dir="./params/snap",
+        monitor=monitor_metric,
+        params_dir="./exports/params",
         class_weight="balanced",
         patience=None,
     )
@@ -115,7 +122,7 @@ for spec in datasets:
                 method,
                 search,
                 seeds=seeds,
-                maxiter=30,
+                maxiter=gs_max_iter,
                 search_epochs=50,
                 search_seeds=[42],
             )
@@ -129,28 +136,31 @@ for spec in datasets:
                 dataset, method, seeds=seeds, params=p
             )
     baseline = EmbeddingBaseline(
-        params, monitor="roc_auc", C=[1], class_weight="balanced"
+        params, monitor=monitor_metric, C=[1], class_weight="balanced"
     )
     baseline.evaluate(dataset, baselines, seeds=seeds)
     runs = evaluation.runs + baseline.runs
     affichage.report(
-        runs, name=f"snap_{spec['name'].lower()}", searches=evaluation.searches
+        runs,
+        name=f"snap_{spec['name'].lower()}",
+        searches=evaluation.searches,
+        metric=monitor_metric,
     )
     all_runs += runs
     all_searches += evaluation.searches
 
 snap_contrasts = affichage.contrast_table(
-    all_runs, contrasts, metrics=("roc_auc", "accuracy")
+    all_runs, contrasts, metrics=("accuracy", "roc_auc")
 )
 print(affichage.summary_text(all_runs, metrics=metrics).to_string(index=False))
-print(snap_contrasts[snap_contrasts.metric == "roc_auc"].round(4).to_string())
+print(snap_contrasts[snap_contrasts.metric == "accuracy"].round(4).to_string())
 affichage.export_excel(
     "snap_all.xlsx",
     runs=all_runs,
     searches=all_searches,
     sheets={
-        "auc_table": affichage.paper_table(all_runs, "roc_auc"),
         "accuracy_table": affichage.paper_table(all_runs, "accuracy"),
+        "auc_table": affichage.paper_table(all_runs, "roc_auc"),
         "f1_table": affichage.paper_table(all_runs, "f1"),
         "contrasts": snap_contrasts,
         "diagnostics": diagnostics_df(all_runs),

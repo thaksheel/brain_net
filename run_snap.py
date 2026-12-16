@@ -10,13 +10,12 @@ from src import (
 from src.hybrid import diagnostics_df, final_contrasts
 
 datasets = [
+    dict(root="./data/snap/twitch_egos/", name="Twitch"),
+    dict(root="./data/snap/github_stargazers/", name="GitHub"),
+    dict(root="./data/snap/reddit_threads/", name="Reddit", max_graphs=20_000),
     dict(root="./data/snap/deezer_ego_nets/", name="Deezer"),
-    # dict(root="./data/snap/github_stargazers/", name="GitHub"),
-    # dict(root="./data/snap/reddit_threads/", name="Reddit", max_graphs=20_000),
 ]
 methods = [
-    "GATConv",
-    "R4",
     "T-MPHN",
     "H-MPHN",
     "T-Spectral",
@@ -26,9 +25,9 @@ methods = [
 ]
 dense = ("T-Spectral", "T-Spatial", "H-Spectral", "H-Spatial")
 dense_batch_size = 4
-seeds = list(range(42, 42 + 10))
+seeds = list(range(42, 42 + 5))
 max_nodes = 100
-TUNE = False
+TUNE = True
 
 baselines = list(EMBEDDING_METHODS)
 contrasts = [c for c in final_contrasts() if c[1] in methods and c[2] in methods]
@@ -53,7 +52,7 @@ hybrid_grid = {
     "tmphn_config.node_features": ["fc", "identity"],
 }
 
-affichage = Affichage(outdir="./exports/snap", show=False)
+affichage = Affichage(outdir="./exports/W51", show=False)
 all_runs, all_searches = [], []
 for spec in datasets:
     dataset = SNAPDataset(**spec, features="ppr", max_nodes=max_nodes)
@@ -130,7 +129,7 @@ for spec in datasets:
                 dataset, method, seeds=seeds, params=p
             )
     baseline = EmbeddingBaseline(
-        params, monitor="roc_auc", C=(0.01, 0.1, 1.0, 10.0), class_weight="balanced"
+        params, monitor="roc_auc", C=[1], class_weight="balanced"
     )
     baseline.evaluate(dataset, baselines, seeds=seeds)
     runs = evaluation.runs + baseline.runs

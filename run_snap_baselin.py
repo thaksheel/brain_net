@@ -14,17 +14,17 @@ datasets = [
     # dict(root="./data/snap/reddit_threads/", name="Reddit", max_graphs=20_000),
 ]
 methods = [
-    "GATConv",
     "T-MPHN",
     "T-Spectral",
     "T-Spatial",
     "H-MPHN",
     "H-Spectral",
     "H-Spatial",
+    "GATConv",
 ]
 dense = ("T-Spectral", "T-Spatial", "H-Spectral", "H-Spatial")
 dense_batch_size = 4
-seeds = list(range(42, 42 + 4))
+seeds = list(range(42, 42 + 1))
 max_nodes = 100
 TUNE = False
 
@@ -94,7 +94,7 @@ for spec in datasets:
         ),
     )
 
-    # NOTE: doing THGNN evaluations 
+    # NOTE: doing THGNN evaluations
     evaluation = Evaluation(
         params,
         task="graph",
@@ -107,15 +107,15 @@ for spec in datasets:
         p = evaluation.for_method(method)
         if method in dense:
             p.batch_size = dense_batch_size
-        evaluation.run_stratified_n_iterations(
-            dataset, method, seeds=seeds, params=p
-        )
+        evaluation.run_stratified_n_iterations(dataset, method, seeds=seeds, params=p)
 
-    # NOTE: doing baseline methods evaluations 
+    # NOTE: doing baseline methods evaluations
     baseline = EmbeddingBaseline(
-        params, monitor="roc_auc", C=(0.01, 0.1, 1.0, 10.0), class_weight="balanced"
+        params, monitor="roc_auc", C=[1], class_weight="balanced"
     )
     baseline.evaluate(dataset, baselines_methods, seeds=seeds)
+
+    # NOTE: results concat
     runs = evaluation.runs + baseline.runs
     affichage.report(
         runs, name=f"snap_{spec['name'].lower()}", searches=evaluation.searches

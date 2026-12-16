@@ -12,9 +12,9 @@ PARAMS_DIR = "./exports/params"
 atlases = ["Schaefer100", "AAL116", "PP264"]
 methods = [
     "GATConv",
+    "T-Spectral",
     "T-MPHN",
     "H-MPHN",
-    "T-Spectral",
     "T-Spatial",
     "H-Spectral",
     "H-Spatial",
@@ -25,7 +25,14 @@ seeds = list(range(42, 42 + 10))
 TUNE = True
 
 contrasts = [c for c in final_contrasts() if c[1] in methods and c[2] in methods]
-metrics = ("roc_auc", "accuracy", "balanced_accuracy", "f1", "sensitivity", "specificity")
+metrics = (
+    "roc_auc",
+    "accuracy",
+    "balanced_accuracy",
+    "f1",
+    "sensitivity",
+    "specificity",
+)
 grid = dict(
     lr=[1e-4, 5e-4, 1e-3, 5e-3],
     wd=[5e-4, 1e-3, 5e-3],
@@ -47,7 +54,9 @@ hybrid_grid = {
 affichage = Affichage(outdir=OUT, show=False)
 all_runs, all_searches = [], []
 for atlas in atlases:
-    dataset = ADHD200Dataset(ROOT, atlas, density=0.05, normalize="minmax")
+    dataset = ADHD200Dataset(
+        ROOT, atlas, density=0.05, normalize="minmax", force_reload=True
+    )
     print(dataset.summary().to_string())
     params = Params(
         method="H-MPHN",
@@ -58,7 +67,7 @@ for atlas in atlases:
         Mlst=[3, 3],
         num_layers=2,
         hid_dim=128,
-        epochs=250,
+        epochs=150,
         lr=5e-4,
         wd=5e-4,
         dropout=0.65,

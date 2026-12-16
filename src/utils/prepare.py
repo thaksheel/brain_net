@@ -7,7 +7,7 @@ import os
 import random
 
 from . import NeighborFinder, HyperRepresentation
-from .. import TSpectralHGNN, TSpatialHGNN, TMPHN
+from ..thgnn import TSpectralHGNN, TSpatialHGNN, TMPHN
 
 
 def read_data(dataset_directory, data_type=None, dataset=None):

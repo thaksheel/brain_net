@@ -67,13 +67,10 @@ class ResidualGNNs(torch.nn.Module):
         for i, xx in enumerate(xs):
             if i == 0:
                 xx = xx.reshape(data.num_graphs, x.shape[1], -1)
-                x = torch.stack(
-                    [
-                        t.triu().flatten()[t.triu().flatten().nonzero(as_tuple=True)]
-                        for t in xx
-                    ]
+                rows, cols = torch.triu_indices(
+                    xx.shape[1], xx.shape[2], offset=1, device=xx.device
                 )
-                x = self.bn(x)
+                x = self.bn(xx[:, rows, cols])
             else:
                 xx = self.aggr(xx, batch)
                 h.append(xx)
